@@ -294,25 +294,6 @@ a {
   color: var(--panel-dark);
 }
 
-.trust-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 12px;
-}
-
-.trust-row span {
-  display: inline-flex;
-  align-items: center;
-  padding: 8px 12px;
-  border-radius: 999px;
-  background: white;
-  border: 1px solid var(--line);
-  color: var(--text-soft);
-  font-size: 0.82rem;
-  font-weight: 700;
-}
-
 .hero-visual {
   position: relative;
   display: flex;
@@ -614,20 +595,6 @@ a {
 
 .product-card-back .card-flip-toggle {
   margin-top: auto;
-}
-
-.floating-badge {
-  position: absolute;
-  right: -4px;
-  bottom: 34px;
-  padding: 10px 14px;
-  border-radius: 14px;
-  background: white;
-  color: var(--panel-dark);
-  border: 1px solid rgba(148, 163, 184, 0.2);
-  box-shadow: 0 18px 28px rgba(15, 23, 42, 0.12);
-  font-weight: 800;
-  font-size: 0.8rem;
 }
 
 /*
