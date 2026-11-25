@@ -713,7 +713,8 @@
     (async function iniciar() {
       try {
         const cargas = [api(API_BASE + '/ubicacion'), cargarProductos()];
-        if (config.usaGrupos) cargas.push(api(API_BASE + '/grupo?clave=' + clave));
+        // Las temáticas (grupos) son globales: se piden todas, sin filtrar por sección
+        if (config.usaGrupos) cargas.push(api(API_BASE + '/grupo'));
         const resultados = await Promise.all(cargas);
 
         ubicaciones = resultados[0];

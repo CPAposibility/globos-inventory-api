@@ -5,6 +5,51 @@
 const WHATSAPP_NUMERO = '5215500000000';
 const CART_STORAGE_KEY = 'el-guateque-cart';
 
+// ---------------------------------------------------------------
+// CATEGORÍAS DE LA LANDING (los botones/chips de "Explora por categoría")
+//
+// Cada categoría lista sus "fuentes": de qué SECCIÓN del inventario salen
+// los productos y, opcionalmente, de qué GRUPOS de esa sección.
+// Las claves de sección son las de la tabla "seccion" de la base de datos:
+//   globos     -> Globos (clásicos)        (tabla globo)
+//   personajes -> Globos de personajes     (tabla producto)
+//   arcos      -> Arcos de globo           (tabla producto)
+//   batukada   -> Batukada                 (tabla producto)
+//   luz        -> Artículos de luz         (tabla producto)
+//   cd5        -> CD-5                     (tabla producto)
+//
+// Ejemplos:
+//   { seccion: 'cd5' }                              -> todo CD-5
+//   { seccion: 'arcos', grupos: ['Personajes'] }    -> solo los arcos de esa temática
+//                                                      (los nombres ignoran mayúsculas y acentos)
+//
+// TEMÁTICA es especial ("porTematica: true"): no depende de la sección sino
+// de la TEMÁTICA que lleve cada producto (Personajes, Eventos, Equipo de
+// fútbol...). Muestra todo lo que tenga una temática asignada, sin importar
+// si es de CD-5, de Arcos de globo, de Globos de personajes, etc. Al elegirla
+// aparecen botones secundarios para ver una sola temática (ej. "Personajes"
+// junta todos los personajes de todas las secciones).
+// Una categoría con "fuentes: []" todavía no tiene productos asignados
+// (muestra el aviso "Muy pronto...").
+// ---------------------------------------------------------------
+const CATEGORIAS = {
+  tematica:  { titulo: 'Temática',  porTematica: true },
+  clasicos:  { titulo: 'Clásicos',  fuentes: [{ seccion: 'globos' }] },
+  batucadas: { titulo: 'Batucadas', fuentes: [{ seccion: 'batukada' }] },
+  luz:       { titulo: 'Con Luz',   fuentes: [{ seccion: 'luz' }] },
+  temporada: { titulo: 'Temporada', fuentes: [] }
+};
+
+// Secciones cuyos productos se muestran como UNA SOLA tarjeta con un menú
+// desplegable (en vez de una tarjeta por producto). Sirve para secciones que van
+// a crecer mucho, como CD-5: con decenas de temas, una tarjeta por tema ocuparía
+// demasiado espacio. Para que otra sección se comporte igual, solo se agrega
+// su clave aquí (ej. ['cd5', 'batukada']).
+const SECCIONES_CON_SELECTOR = ['cd5'];
+
+// Orden en que se muestran las secciones cuando NO hay ninguna categoría elegida ("Ver todo")
+const ORDEN_SECCIONES = ['globos', 'batukada', 'cd5', 'personajes', 'luz', 'arcos'];
+
 document.addEventListener('DOMContentLoaded', async () => {
   const grid = document.getElementById('product-grid');
   const quoteButton = document.getElementById('floating-quote');
@@ -19,14 +64,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   const largeImage = document.getElementById('product-image-large');
   const imageCaption = document.getElementById('product-image-caption');
   const closeImageButton = document.getElementById('product-image-close');
-  const featuredImageTrigger = document.getElementById('featured-image-trigger');
-  const featuredCard = document.querySelector('.product-card');
-  const featuredCardInner = document.getElementById('batukada-card-inner');
-  const featuredCardFront = document.getElementById('batukada-card-front');
-  const featuredCardBack = document.getElementById('batukada-card-back');
-  const featuredCardDetailsLabel = document.getElementById('batukada-details-label');
-  const featuredCardDetailsTitle = document.getElementById('batukada-details-title');
-  const featuredCardDetailsList = document.getElementById('batukada-details-list');
   if (!grid) return;
 
   const carrito = cargarCarrito();
@@ -35,11 +72,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     const productos = Array.from(carrito, ([id, producto]) => ({ id, ...producto }));
     const cantidad = productos.reduce((total, producto) => total + producto.cantidad, 0);
     const detalle = productos
-      .map((producto) => `- ${producto.nombre} (cantidad: ${producto.cantidad})`)
-      .join('\n');
+    .map((producto) => `- ${producto.nombre} (cantidad: ${producto.cantidad})`)
+    .join('\n');
     const mensaje = productos.length
-      ? `Hola, me gustaría cotizar estos productos:\n${detalle}`
-      : 'Hola, me gustaría cotizar un pedido.';
+    ? `Hola, me gustaría cotizar estos productos:\n${detalle}`
+    : 'Hola, me gustaría cotizar un pedido.';
 
     quoteButton.href = `https://wa.me/${WHATSAPP_NUMERO}?text=${encodeURIComponent(mensaje)}`;
     quoteButton.setAttribute(
@@ -72,10 +109,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (controlActivo && accionActiva) {
       const controles = Array.from(document.querySelectorAll('.quantity-control'))
-        .filter((control) => control.dataset.productId === id);
+      .filter((control) => control.dataset.productId === id);
       const controlDestino =
-        controles.find((control) => Boolean(control.closest('.floating-cart-item')) === (contextoActivo === 'lista')) ||
-        controles[0];
+      controles.find((control) => Boolean(control.closest('.floating-cart-item')) === (contextoActivo === 'lista')) ||
+      controles[0];
       controlDestino?.querySelector(`[data-action="${accionActiva}"]`)?.focus();
     }
   }
@@ -173,232 +210,337 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
-  function ampliarImagen(src, nombre, titulo = nombre) {
+  function ampliarImagen(src, nombre) {
     if (!imageDialog || !largeImage) return;
     largeImage.src = src;
     largeImage.alt = nombre;
-    imageCaption.textContent = titulo;
-    imageCaption.hidden = !titulo;
+    imageCaption.textContent = nombre;
     imageDialog.showModal();
   }
-
-  featuredImageTrigger?.addEventListener('click', () => {
-    const image = featuredImageTrigger.querySelector('img');
-    if (image) ampliarImagen(image.currentSrc || image.src, 'Arreglo de globos Batukada', '');
-  });
-
-  const contenidoBatukada = {
-    principal: {
-      etiqueta: 'Contenido del paquete',
-      titulo: 'Para celebrar en grande',
-      productos: [
-        '6 máscaras de neón',
-        '6 collares hawaianos',
-        '6 corbatas',
-        '6 moños',
-        '6 antifaces de neón',
-        '6 antifaces de lente, bigote y nariz',
-        '6 coronas',
-        '6 bombines',
-        '6 diademas de lluvia',
-        '5 mechones',
-        '2 letreros'
-      ]
-    },
-    mini: {
-      etiqueta: 'Contenido de Mini Batukada',
-      titulo: 'Para 30 personas',
-      productos: [
-        '4 máscaras de neón',
-        '4 collares hawaianos',
-        '4 corbatas',
-        '4 moños',
-        '4 antifaces de neón',
-        '4 antifaces de lente, bigote y nariz',
-        '4 coronas',
-        '4 bombines',
-        '4 diademas de lluvia',
-        '4 espantasuegras',
-        '2 mechudos',
-        '2 letreros'
-      ]
-    }
-  };
-  let tipoPaqueteBatukada = 'principal';
-
-  function voltearTarjetaBatukada(mostrarDetalles, devolverFoco = false, tipoPaquete = 'principal') {
-    if (
-      !featuredCard ||
-      !featuredCardInner ||
-      !featuredCardFront ||
-      !featuredCardBack ||
-      !featuredCardDetailsLabel ||
-      !featuredCardDetailsTitle ||
-      !featuredCardDetailsList
-    ) return;
-
-    const tipoPaqueteAnterior = tipoPaqueteBatukada;
-    featuredCard.classList.toggle('is-flipped', mostrarDetalles);
-    featuredCardFront.inert = mostrarDetalles;
-    featuredCardFront.setAttribute('aria-hidden', String(mostrarDetalles));
-    featuredCardBack.inert = !mostrarDetalles;
-    featuredCardBack.setAttribute('aria-hidden', String(!mostrarDetalles));
-    tipoPaqueteBatukada = mostrarDetalles ? tipoPaquete : 'principal';
-    const contenido = contenidoBatukada[tipoPaqueteBatukada];
-    featuredCardDetailsLabel.textContent = contenido.etiqueta;
-    featuredCardDetailsTitle.textContent = contenido.titulo;
-    featuredCardDetailsList.replaceChildren(
-      ...contenido.productos.map((producto) => {
-        const item = document.createElement('li');
-        item.textContent = producto;
-        return item;
-      })
-    );
-    featuredCard.querySelectorAll('.card-flip-toggle, .mini-option-details').forEach((button) => {
-      button.setAttribute('aria-expanded', String(mostrarDetalles && tipoPaqueteBatukada === 'mini'));
-    });
-    featuredCard.querySelector('#batukada-card-front .card-flip-toggle')?.setAttribute(
-      'aria-expanded',
-      String(mostrarDetalles && tipoPaqueteBatukada === 'principal')
-    );
-    featuredCardInner.style.height = `${(mostrarDetalles ? featuredCardBack : featuredCardFront).offsetHeight}px`;
-
-    if (devolverFoco) {
-      if (mostrarDetalles) {
-        featuredCard.querySelector('#batukada-card-back .card-flip-toggle')?.focus();
-      } else if (tipoPaqueteAnterior === 'mini') {
-        featuredCard.querySelector('.mini-option-details')?.focus();
-      } else {
-        featuredCard.querySelector('#batukada-card-front .card-flip-toggle')?.focus();
-      }
-    }
-  }
-
-  voltearTarjetaBatukada(false);
-  window.addEventListener('resize', () => {
-    if (featuredCard?.classList.contains('is-flipped')) {
-      voltearTarjetaBatukada(true);
-    } else {
-      voltearTarjetaBatukada(false);
-    }
-  });
-
-  featuredCard?.addEventListener('click', (event) => {
-    if (!(event.target instanceof Element) || event.target.closest('a, button, input, select, textarea, summary, [contenteditable="true"]')) {
-      return;
-    }
-
-    voltearTarjetaBatukada(!featuredCard.classList.contains('is-flipped'));
-  });
-  featuredCard?.querySelectorAll('.card-flip-toggle').forEach((button) => {
-    button.addEventListener('click', () => {
-      const mostrarDetalles = !featuredCard.classList.contains('is-flipped');
-      voltearTarjetaBatukada(
-        mostrarDetalles,
-        true,
-        mostrarDetalles ? 'principal' : tipoPaqueteBatukada
-      );
-    });
-  });
-  featuredCard?.querySelector('.mini-option-details')?.addEventListener('click', () => {
-    voltearTarjetaBatukada(true, true, 'mini');
-  });
-  featuredCard?.querySelector('.mini-option')?.addEventListener('click', (event) => {
-    if (!(event.target instanceof Element) || event.target.closest('button')) return;
-    event.stopPropagation();
-    voltearTarjetaBatukada(true, false, 'mini');
-  });
-  featuredCard?.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      if (!(event.target instanceof Element) || event.target.closest('a, button, input, select, textarea, summary, [contenteditable="true"]')) {
-        return;
-      }
-      event.preventDefault();
-      voltearTarjetaBatukada(!featuredCard.classList.contains('is-flipped'), false);
-    }
-  });
 
   closeImageButton?.addEventListener('click', () => imageDialog.close());
   imageDialog?.addEventListener('click', (event) => {
     if (event.target === imageDialog) imageDialog.close();
   });
 
-  actualizarCotizacion();
+    actualizarCotizacion();
 
-  try {
-    const [resultadoProductos, resultadoInventario] = await Promise.allSettled([
-      fetch('/api/v1/globo'),
-      fetch('/api/v1/inventario')
-    ]);
+    // ---- Estado del catálogo (se llena al cargar los datos) ----
+    let globos = [];            // globos clásicos (tabla globo)
+let productosNuevos = [];   // productos de las demás secciones (tabla producto)
+let stockPorGlobo = {};     // piezas totales por id_globo, o null si no se pudo consultar
+let stockPorProducto = {};  // piezas totales por id_producto, o null si no se pudo consultar
+let categoriaActiva = null; // clave de CATEGORIAS, o null = mostrar todo
+let tematicaActiva = null;  // id_grupo elegido dentro de Temática, o null = todas las temáticas
 
-    if (resultadoProductos.status === 'rejected') {
-      throw new Error(`No se pudo conectar con el catálogo: ${resultadoProductos.reason.message}`);
+// Convierte un globo clásico en el formato que entiende crearTarjeta
+function normalizarGlobo(globo) {
+  const marca = globo.Marca ? globo.Marca.nombre : '';
+  const estilo = globo.Estilo ? globo.Estilo.estilo : '';
+  const tamano = globo.Tamano ? globo.Tamano.tamano : '';
+  const color = globo.Color ? globo.Color.color : '';
+  const nombre = `${marca} ${estilo} ${tamano ? tamano + '"' : ''} ${color}`.replace(/\s+/g, ' ').trim();
+  return {
+    // El prefijo "g-" evita que el id de un globo choque con el de un producto
+    // (ambos empiezan en 1) dentro de la lista de cotización.
+    id: `g-${globo.id_globo}`,
+    nombre,
+    nombreCotizacion: nombre,
+    detalle: '',
+    foto_url: globo.foto_url,
+    stock: stockPorGlobo ? (stockPorGlobo[globo.id_globo] || 0) : null
+  };
+}
+
+// Convierte un producto de las secciones nuevas (Batukada, CD-5...) al mismo formato.
+// mostrarSeccion = true cuando se mezclan secciones (vista Temática): la tarjeta
+// aclara de dónde es ("CD-5", "Arcos de globo"), porque dos productos de secciones
+// distintas pueden llamarse igual (ej. "Snoopy" en CD-5 y en Arcos).
+function normalizarProducto(producto, mostrarSeccion = false) {
+  const seccion = producto.Seccion ? producto.Seccion.nombre : '';
+  const paquete = producto.piezas_por_paquete > 1 ? `Paquete de ${producto.piezas_por_paquete} piezas` : '';
+  return {
+    id: `p-${producto.id_producto}`,
+    nombre: producto.nombre,
+    // En la lista de cotización / WhatsApp se aclara la sección: "CD-5 Snoopy"
+    nombreCotizacion: `${seccion} ${producto.nombre}`.trim(),
+                          detalle: [mostrarSeccion ? seccion : '', paquete].filter(Boolean).join(' · '),
+                          foto_url: producto.foto_url,
+                          stock: stockPorProducto ? (stockPorProducto[producto.id_producto] || 0) : null
+  };
+}
+
+// Arma el bloque de UNA sección que se muestra con menú desplegable (ej. CD-5):
+// una sola tarjeta cuyas opciones son todos sus productos, agrupados por temática.
+// Regresa null si la sección no tiene productos en este momento.
+function construirBloqueSelector(productosSeccion) {
+  if (productosSeccion.length === 0) return null;
+
+  const primero = productosSeccion[0];
+  const nombreSeccion = primero.Seccion ? primero.Seccion.nombre : 'Productos';
+
+  // Opciones ordenadas por temática (en el orden en que se crearon) y luego alfabéticas
+  const opciones = productosSeccion
+  .slice()
+  .sort((a, b) =>
+  (a.Grupo ? a.Grupo.id_grupo : Infinity) - (b.Grupo ? b.Grupo.id_grupo : Infinity) ||
+  String(a.nombre).localeCompare(String(b.nombre), 'es', { sensitivity: 'base' }))
+  .map((p) => ({ ...normalizarProducto(p), tematica: p.Grupo ? p.Grupo.nombre : 'Otros' }));
+
+  // Si hay una sola temática elegida (filtro de Temática), se aclara en el título
+  const tematicas = new Set(opciones.map((o) => o.tematica));
+  const titulo = tematicaActiva !== null && tematicas.size === 1
+  ? `${nombreSeccion} · ${Array.from(tematicas)[0]}`
+  : nombreSeccion;
+
+  return {
+    titulo,
+    selector: {
+      titulo: nombreSeccion,
+      detalle: primero.piezas_por_paquete > 1 ? `Paquete de ${primero.piezas_por_paquete} piezas` : '',
+      opciones
     }
+  };
+}
 
-    const resProductos = resultadoProductos.value;
-    if (!resProductos.ok) {
-      throw new Error(`El catálogo respondió con error HTTP ${resProductos.status}`);
-    }
+// Dibuja las tarjetas según la categoría elegida (o todo si no hay ninguna)
+function renderizarCatalogo() {
+  const categoria = categoriaActiva ? CATEGORIAS[categoriaActiva] : null;
+  // Cada bloque es un título + su grilla de tarjetas
+  const bloques = [];
 
-    const productos = await resProductos.json();
-    if (!Array.isArray(productos)) {
-      throw new Error('La respuesta del catálogo no tiene el formato esperado');
-    }
+  if (categoria?.porTematica) {
+    // TEMÁTICA: todo producto con temática asignada, de cualquier sección,
+    // agrupado por temática (Personajes, Eventos, Equipo de fútbol...).
+    const conTematica = productosNuevos.filter((p) =>
+    p.Grupo && (tematicaActiva === null || p.Grupo.id_grupo === tematicaActiva));
+    const porSeccion = (p) => {
+      const posicion = ORDEN_SECCIONES.indexOf(p.Seccion?.clave);
+      return posicion === -1 ? ORDEN_SECCIONES.length : posicion;
+    };
+    // Las secciones con menú desplegable (CD-5) van primero, cada una como UNA tarjeta
+    // con todas sus temáticas (o solo la temática elegida en los botones secundarios).
+    SECCIONES_CON_SELECTOR.forEach((clave) => {
+      const bloqueSelector = construirBloqueSelector(
+        conTematica.filter((p) => p.Seccion?.clave === clave));
+      if (bloqueSelector) bloques.push(bloqueSelector);
+    });
 
-    const stockPorProducto = {};
-    let inventarioDisponible = false;
-    if (resultadoInventario.status === 'rejected') {
-      console.error('No se pudo cargar el inventario; se mostrarán los productos sin datos de existencias:', resultadoInventario.reason);
-    } else if (!resultadoInventario.value.ok) {
-      console.error(`El inventario respondió con error HTTP ${resultadoInventario.value.status}; se mostrarán los productos sin datos de existencias.`);
-    } else {
-      try {
-        const filasInventario = await resultadoInventario.value.json();
-        if (!Array.isArray(filasInventario)) throw new Error('La respuesta del inventario no tiene el formato esperado');
-        inventarioDisponible = true;
-        filasInventario.forEach((fila) => {
-          const existencia = parseFloat(fila.stock);
-          if (!Number.isFinite(existencia)) return;
-          const actual = stockPorProducto[fila.id_globo] || 0;
-          stockPorProducto[fila.id_globo] = actual + existencia;
-        });
-      } catch (err) {
-        console.error('No se pudo interpretar el inventario; se mostrarán los productos sin datos de existencias:', err);
-      }
-    }
+      // El resto de las secciones (arcos, globos de personajes...) se agrupa por temática
+      const restoConTematica = conTematica.filter((p) => !SECCIONES_CON_SELECTOR.includes(p.Seccion?.clave));
+      agruparPorTematica(restoConTematica).forEach((bloque) => {
+        // Dentro de cada temática: primero por sección y luego en orden alfabético
+        const ordenados = bloque.productos.sort((a, b) =>
+        porSeccion(a) - porSeccion(b) ||
+        String(a.nombre).localeCompare(String(b.nombre), 'es', { sensitivity: 'base' }));
+        bloques.push({ titulo: bloque.titulo, items: ordenados.map((p) => normalizarProducto(p, true)) });
+      });
+  }
 
-    if (productos.length === 0) {
-      grid.innerHTML = '<p class="product-grid-loading">Muy pronto agregaremos productos aquí.</p>';
+  // Sin categoría elegida ("Ver todo") se muestran todas las secciones completas
+  const fuentes = categoria
+  ? (categoria.fuentes || [])
+  : ORDEN_SECCIONES.map((seccion) => ({ seccion }));
+
+  fuentes.forEach((fuente) => {
+    if (fuente.seccion === 'globos') {
+      agruparPorMarca(globos).forEach(({ nombre, productos: globosMarca }) => {
+        bloques.push({ titulo: nombre, items: globosMarca.map(normalizarGlobo) });
+      });
       return;
     }
 
-    const productosPorMarca = agruparPorMarca(productos);
-    grid.replaceChildren();
-    productosPorMarca.forEach(({ nombre, productos: productosMarca }) => {
-      const seccionMarca = document.createElement('section');
-      seccionMarca.className = 'product-brand-section';
-
-      const tituloMarca = document.createElement('h4');
-      tituloMarca.className = 'product-brand-title';
-      tituloMarca.textContent = nombre;
-
-      const grillaMarca = document.createElement('div');
-      grillaMarca.className = 'brand-product-grid';
-      productosMarca.forEach((producto) => {
-        const stock = inventarioDisponible ? (stockPorProducto[producto.id_globo] || 0) : null;
-        grillaMarca.appendChild(crearTarjeta(producto, stock, crearControlCantidad, ampliarImagen));
-      });
-
-      seccionMarca.append(tituloMarca, grillaMarca);
-      grid.appendChild(seccionMarca);
+    // Productos de la sección y, si la fuente lo pide, solo de ciertos grupos
+    const productosFuente = productosNuevos.filter((producto) => {
+      if (producto.Seccion?.clave !== fuente.seccion) return false;
+      if (!fuente.grupos) return true;
+      const nombreGrupo = normalizarNombreMarca(producto.Grupo?.nombre || '');
+      return fuente.grupos.some((grupo) => normalizarNombreMarca(grupo) === nombreGrupo);
     });
-  } catch (err) {
-    console.error('Error al cargar el catálogo:', err);
-    const mensajeError = document.createElement('p');
-    mensajeError.className = 'product-grid-loading';
-    mensajeError.textContent = `No se pudo cargar el catálogo. ${err.message}`;
-    grid.replaceChildren(mensajeError);
+
+    // Sección con menú desplegable (CD-5): una sola tarjeta con todos sus productos
+    if (SECCIONES_CON_SELECTOR.includes(fuente.seccion)) {
+      const bloqueSelector = construirBloqueSelector(productosFuente);
+      if (bloqueSelector) bloques.push(bloqueSelector);
+      return;
+    }
+
+    agruparProductos(productosFuente).forEach((bloque) => {
+      bloques.push({ titulo: bloque.titulo, items: bloque.productos.map(normalizarProducto) });
+    });
+  });
+
+  grid.replaceChildren();
+  if (bloques.length === 0) {
+    const aviso = document.createElement('p');
+    aviso.className = 'product-grid-loading';
+    aviso.textContent = categoria
+    ? `Muy pronto agregaremos productos en ${categoria.titulo}.`
+    : 'Muy pronto agregaremos productos aquí.';
+    grid.appendChild(aviso);
+    return;
   }
+
+  bloques.forEach(({ titulo, items, selector }) => {
+    const seccion = document.createElement('section');
+    seccion.className = 'product-brand-section';
+
+    const tituloSeccion = document.createElement('h4');
+    tituloSeccion.className = 'product-brand-title';
+    tituloSeccion.textContent = titulo;
+
+    const grilla = document.createElement('div');
+    grilla.className = 'brand-product-grid';
+    if (selector) {
+      grilla.appendChild(crearTarjetaConSelector(selector, crearControlCantidad, ampliarImagen));
+    } else {
+      items.forEach((item) => grilla.appendChild(crearTarjeta(item, crearControlCantidad, ampliarImagen)));
+    }
+
+    seccion.append(tituloSeccion, grilla);
+    grid.appendChild(seccion);
+  });
+}
+
+// Marca el chip activo y vuelve a dibujar el catálogo.
+// clave = null muestra todo ("Ver todo").
+function seleccionarCategoria(clave) {
+  categoriaActiva = clave && CATEGORIAS[clave] ? clave : null;
+  tematicaActiva = null; // al cambiar de categoría se vuelve a "todas las temáticas"
+  document.querySelectorAll('.chip[data-categoria]').forEach((chip) => {
+    const activo = chip.dataset.categoria === categoriaActiva;
+    chip.classList.toggle('active', activo);
+    chip.setAttribute('aria-pressed', String(activo));
+  });
+  renderizarSubcategorias();
+  renderizarCatalogo();
+}
+
+// Botones secundarios de Temática: "Todas" + una por cada temática que tenga productos.
+// Solo se ven cuando Temática está activa. El contenedor (#subcategorias) está en index.html.
+function renderizarSubcategorias() {
+  const contenedor = document.getElementById('subcategorias');
+  if (!contenedor) return;
+
+  contenedor.replaceChildren();
+  const visible = !!CATEGORIAS[categoriaActiva]?.porTematica;
+  contenedor.hidden = !visible;
+  if (!visible) return;
+
+  // Temáticas que de verdad tienen productos, en el orden en que se crearon
+  const tematicas = new Map();
+  productosNuevos.forEach((p) => {
+    if (p.Grupo) tematicas.set(p.Grupo.id_grupo, p.Grupo.nombre);
+  });
+    const opciones = [{ id: null, nombre: 'Todas' }]
+    .concat(Array.from(tematicas, ([id, nombre]) => ({ id, nombre })).sort((a, b) => a.id - b.id));
+
+    opciones.forEach((opcion) => {
+      const boton = document.createElement('button');
+      boton.type = 'button';
+      boton.className = 'chip chip-sub';
+      boton.textContent = opcion.nombre;
+      const activo = opcion.id === tematicaActiva;
+      boton.classList.toggle('active', activo);
+      boton.setAttribute('aria-pressed', String(activo));
+      boton.addEventListener('click', () => {
+        // Tocar de nuevo la temática activa regresa a "Todas"
+        tematicaActiva = opcion.id !== null && tematicaActiva === opcion.id ? null : opcion.id;
+        renderizarSubcategorias();
+        renderizarCatalogo();
+      });
+      contenedor.appendChild(boton);
+    });
+}
+
+// Botones de categoría (chips) y enlaces con data-categoria (ej. "Temáticas" del menú)
+document.querySelectorAll('[data-categoria]').forEach((elemento) => {
+  elemento.addEventListener('click', () => {
+    const clave = elemento.dataset.categoria;
+    // Un chip activo que se vuelve a tocar quita el filtro; los enlaces del menú solo lo activan.
+    const esChip = elemento.classList.contains('chip');
+    seleccionarCategoria(esChip && categoriaActiva === clave ? null : clave);
+  });
+});
+
+// "Ver todo" quita el filtro
+document.getElementById('ver-todo')?.addEventListener('click', (event) => {
+  event.preventDefault();
+  seleccionarCategoria(null);
+});
+
+// Suma el stock por producto a partir de las filas del inventario (una por ubicación)
+function sumarStock(filas, campoId, campoStock) {
+  const total = {};
+  filas.forEach((fila) => {
+    // parseFloat porque Postgres puede regresar los números como texto (ej. "12.00")
+    const existencia = parseFloat(fila[campoStock]);
+    if (!Number.isFinite(existencia)) return;
+    total[fila[campoId]] = (total[fila[campoId]] || 0) + existencia;
+  });
+  return total;
+}
+
+// Lee una respuesta opcional: si falla, se avisa en consola y se sigue sin esos datos
+async function leerOpcional(resultado, nombre) {
+  if (resultado.status === 'rejected') {
+    console.error(`No se pudo cargar ${nombre}:`, resultado.reason);
+    return null;
+  }
+  if (!resultado.value.ok) {
+    console.error(`${nombre} respondió con error HTTP ${resultado.value.status}`);
+    return null;
+  }
+  try {
+    const datos = await resultado.value.json();
+    if (!Array.isArray(datos)) throw new Error('formato inesperado');
+    return datos;
+  } catch (err) {
+    console.error(`No se pudo interpretar ${nombre}:`, err);
+    return null;
+  }
+}
+
+try {
+  const [resGlobos, resInventario, resProductos, resInventarioProductos] = await Promise.allSettled([
+    fetch('/api/v1/globo'),
+                                                                                                    fetch('/api/v1/inventario'),
+                                                                                                    fetch('/api/v1/producto'),
+                                                                                                    fetch('/api/v1/inventario-producto')
+  ]);
+
+  // Los globos clásicos son obligatorios: sin ellos se muestra el error
+  if (resGlobos.status === 'rejected') {
+    throw new Error(`No se pudo conectar con el catálogo: ${resGlobos.reason.message}`);
+  }
+  if (!resGlobos.value.ok) {
+    throw new Error(`El catálogo respondió con error HTTP ${resGlobos.value.status}`);
+  }
+  globos = await resGlobos.value.json();
+  if (!Array.isArray(globos)) {
+    throw new Error('La respuesta del catálogo no tiene el formato esperado');
+  }
+
+  // Lo demás es opcional: si falla, se muestran los productos sin ese dato
+  const filasInventario = await leerOpcional(resInventario, 'el inventario');
+  stockPorGlobo = filasInventario ? sumarStock(filasInventario, 'id_globo', 'stock') : null;
+
+  productosNuevos = (await leerOpcional(resProductos, 'los productos de las secciones')) || [];
+
+  const filasInventarioProductos = await leerOpcional(resInventarioProductos, 'el inventario de las secciones');
+  stockPorProducto = filasInventarioProductos
+  ? sumarStock(filasInventarioProductos, 'id_producto', 'piezas')
+  : null;
+
+  renderizarSubcategorias(); // por si Temática ya estaba elegida antes de terminar la carga
+  renderizarCatalogo();
+} catch (err) {
+  console.error('Error al cargar el catálogo:', err);
+  const mensajeError = document.createElement('p');
+  mensajeError.className = 'product-grid-loading';
+  mensajeError.textContent = `No se pudo cargar el catálogo. ${err.message}`;
+  grid.replaceChildren(mensajeError);
+}
 });
 
 function cargarCarrito() {
@@ -408,14 +550,19 @@ function cargarCarrito() {
 
     return new Map(
       guardado
-        .filter((producto) =>
-          producto &&
-          typeof producto.id === 'string' &&
-          typeof producto.nombre === 'string' &&
-          Number.isInteger(producto.cantidad) &&
-          producto.cantidad > 0
-        )
-        .map((producto) => [producto.id, { nombre: producto.nombre, cantidad: producto.cantidad }])
+      .filter((producto) =>
+      producto &&
+      typeof producto.id === 'string' &&
+      typeof producto.nombre === 'string' &&
+      Number.isInteger(producto.cantidad) &&
+      producto.cantidad > 0
+      )
+      // Los carritos guardados antes de las secciones nuevas usaban solo el número
+      // del globo ("7"); se convierten a "g-7" para no confundirlos con productos.
+      .map((producto) => [
+        /^\d+$/.test(producto.id) ? `g-${producto.id}` : producto.id,
+           { nombre: producto.nombre, cantidad: producto.cantidad }
+      ])
     );
   } catch (err) {
     console.error('No se pudo recuperar el carrito guardado:', err);
@@ -440,8 +587,8 @@ function agruparPorMarca(productos) {
   productos.forEach((producto) => {
     const nombreMarca = producto.Marca?.nombre || 'Otras marcas';
     const claveMarca = esQKing(nombreMarca)
-      ? 'qking'
-      : normalizarNombreMarca(nombreMarca).replace(/[’‘`´]/g, "'").replace(/\s+/g, ' ');
+    ? 'qking'
+    : normalizarNombreMarca(nombreMarca).replace(/[’‘`´]/g, "'").replace(/\s+/g, ' ');
     if (!marcas.has(claveMarca)) marcas.set(claveMarca, { nombre: nombreMarca, productos: [] });
     marcas.get(claveMarca).productos.push(producto);
   });
@@ -453,6 +600,49 @@ function agruparPorMarca(productos) {
     const prioridadQKing = Number(!esQKing(marcaA.nombre)) - Number(!esQKing(marcaB.nombre));
     return prioridadQKing || marcaA.nombre.localeCompare(marcaB.nombre, 'es', { sensitivity: 'base' });
   });
+}
+
+// Agrupa productos de CUALQUIER sección por su temática (Personajes, Eventos...).
+// Cada bloque lleva como título el nombre de la temática. Las temáticas salen en el
+// orden en que se crearon.
+function agruparPorTematica(productos) {
+  const tematicas = new Map();
+  productos.forEach((producto) => {
+    const { id_grupo: id, nombre } = producto.Grupo;
+    if (!tematicas.has(id)) tematicas.set(id, { id, titulo: nombre, productos: [] });
+    tematicas.get(id).productos.push(producto);
+  });
+  return Array.from(tematicas.values()).sort((a, b) => a.id - b.id);
+}
+
+// Agrupa los productos de UNA sección por su grupo. Ejemplo CD-5:
+//   "CD-5 · Personajes", "CD-5 · Eventos", "CD-5 · Equipo de fútbol".
+// Una sección sin grupos (Batukada) queda como un solo bloque con su nombre.
+function agruparProductos(productos) {
+  const grupos = new Map();
+
+  productos.forEach((producto) => {
+    const idGrupo = producto.Grupo ? producto.Grupo.id_grupo : 0;
+    if (!grupos.has(idGrupo)) {
+      const seccion = producto.Seccion ? producto.Seccion.nombre : 'Otros';
+      grupos.set(idGrupo, {
+        idGrupo,
+        titulo: producto.Grupo ? `${seccion} · ${producto.Grupo.nombre}` : seccion,
+        productos: []
+      });
+    }
+    grupos.get(idGrupo).productos.push(producto);
+  });
+
+  // Los grupos salen en el orden en que se crearon (Personajes, Eventos, Equipo de fútbol);
+  // dentro de cada grupo, los productos van en orden alfabético.
+  return Array.from(grupos.values())
+  .sort((a, b) => a.idGrupo - b.idGrupo)
+  .map((grupo) => ({
+    ...grupo,
+    productos: grupo.productos.sort((a, b) =>
+    String(a.nombre).localeCompare(String(b.nombre), 'es', { sensitivity: 'base' }))
+  }));
 }
 
 function compararProductosPorTamano(productoA, productoB) {
@@ -476,42 +666,36 @@ function compararProductosPorTamano(productoA, productoB) {
 
 function esQKing(nombreMarca) {
   return normalizarNombreMarca(nombreMarca)
-    .replace(/['’\s]/g, '') === 'qking';
+  .replace(/['’\s]/g, '') === 'qking';
 }
 
 function normalizarNombreMarca(nombreMarca) {
   return nombreMarca
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase()
+  .trim();
 }
 
 /**
- * Crea una tarjeta y conecta sus acciones de agregar al pedido y ampliar foto.
- * @param {number|null} stock - Existencias sumadas; null si no se pudo consultar el inventario.
+ * Crea el recuadro de la imagen de una tarjeta: la foto (con botón para ampliarla)
+ * o un globo de relleno si no tiene foto, y la insignia "Agotado" si no hay existencias.
+ * @param {object} item - { nombre, nombreCotizacion, foto_url, stock }
  */
-function crearTarjeta(producto, stock, crearControlCantidad, ampliarImagen) {
-  const marca = producto.Marca ? producto.Marca.nombre : '';
-  const estilo = producto.Estilo ? producto.Estilo.estilo : '';
-  const tamano = producto.Tamano ? producto.Tamano.tamano : '';
-  const color = producto.Color ? producto.Color.color : '';
-  const nombre = `${marca} ${estilo} ${tamano ? tamano + '"' : ''} ${color}`.replace(/\s+/g, ' ').trim();
-  const agotado = stock !== null && stock <= 0;
-
-  const tarjeta = document.createElement('article');
-  tarjeta.className = agotado ? 'product-tile product-tile-agotado' : 'product-tile';
+function crearContenedorImagen(item, ampliarImagen) {
+  const { nombre, nombreCotizacion, foto_url: fotoUrl, stock } = item;
+  const agotado = stock !== null && stock !== undefined && stock <= 0;
 
   const contenedorImagen = document.createElement('div');
   contenedorImagen.className = 'product-tile-image';
-  if (producto.foto_url) {
+  if (fotoUrl) {
     const botonImagen = document.createElement('button');
     botonImagen.className = 'product-image-trigger';
     botonImagen.type = 'button';
     botonImagen.setAttribute('aria-label', `Ampliar foto de ${nombre}`);
 
     const imagen = document.createElement('img');
-    imagen.src = producto.foto_url;
+    imagen.src = fotoUrl;
     imagen.alt = nombre;
     imagen.loading = 'lazy';
     botonImagen.appendChild(imagen);
@@ -519,13 +703,13 @@ function crearTarjeta(producto, stock, crearControlCantidad, ampliarImagen) {
     indicadorZoom.className = 'product-image-zoom';
     indicadorZoom.setAttribute('aria-hidden', 'true');
     indicadorZoom.innerHTML = `
-      <svg viewBox="0 0 24 24" focusable="false">
-        <circle cx="10.8" cy="10.8" r="6.8" />
-        <path d="m16 16 5 5M10.8 7.8v6M7.8 10.8h6" />
-      </svg>
+    <svg viewBox="0 0 24 24" focusable="false">
+    <circle cx="10.8" cy="10.8" r="6.8" />
+    <path d="m16 16 5 5M10.8 7.8v6M7.8 10.8h6" />
+    </svg>
     `;
     botonImagen.appendChild(indicadorZoom);
-    botonImagen.addEventListener('click', () => ampliarImagen(producto.foto_url, nombre));
+    botonImagen.addEventListener('click', () => ampliarImagen(fotoUrl, nombreCotizacion || nombre));
     contenedorImagen.appendChild(botonImagen);
   } else {
     const placeholder = document.createElement('div');
@@ -542,6 +726,24 @@ function crearTarjeta(producto, stock, crearControlCantidad, ampliarImagen) {
     contenedorImagen.appendChild(insignia);
   }
 
+  return contenedorImagen;
+}
+
+/**
+ * Crea una tarjeta y conecta sus acciones de agregar al pedido y ampliar foto.
+ * @param {object} item - Producto ya normalizado (ver normalizarGlobo / normalizarProducto):
+ *   { id, nombre, nombreCotizacion, detalle, foto_url, stock }
+ *   stock = existencias sumadas, o null si no se pudo consultar el inventario.
+ */
+function crearTarjeta(item, crearControlCantidad, ampliarImagen) {
+  const { nombre, nombreCotizacion, stock } = item;
+  const agotado = stock !== null && stock <= 0;
+
+  const tarjeta = document.createElement('article');
+  tarjeta.className = agotado ? 'product-tile product-tile-agotado' : 'product-tile';
+
+  const contenedorImagen = crearContenedorImagen(item, ampliarImagen);
+
   const cuerpo = document.createElement('div');
   cuerpo.className = 'product-tile-body';
 
@@ -549,9 +751,114 @@ function crearTarjeta(producto, stock, crearControlCantidad, ampliarImagen) {
   nombreProducto.className = 'product-tile-name';
   nombreProducto.textContent = nombre;
 
-  const controlCantidad = crearControlCantidad(String(producto.id_globo), nombre);
+  const controlCantidad = crearControlCantidad(item.id, nombreCotizacion);
 
-  cuerpo.append(nombreProducto, controlCantidad);
+  // Línea pequeña bajo el nombre (ej. "Paquete de 5 piezas"), solo si el producto la tiene
+  cuerpo.append(nombreProducto);
+  if (item.detalle) {
+    const detalle = document.createElement('span');
+    detalle.className = 'product-tile-detail';
+    detalle.textContent = item.detalle;
+    cuerpo.append(detalle);
+  }
+  cuerpo.append(controlCantidad);
   tarjeta.append(contenedorImagen, cuerpo);
   return tarjeta;
+}
+
+/**
+ * Crea UNA tarjeta con un menú desplegable para elegir entre muchos productos
+ * (ej. los temas de CD-5). Al elegir una opción, la tarjeta cambia su foto, su
+ * nombre y su insignia "Agotado", y muestra los botones para agregar ESA opción
+ * a la lista de cotización. Así CD-5 puede crecer sin llenar la pantalla.
+ * @param {object} config - { titulo, detalle, opciones }
+ *   opciones = lista de items normalizados (ver crearTarjeta) con "tematica" (texto)
+ */
+function crearTarjetaConSelector(config, crearControlCantidad, ampliarImagen) {
+  const { titulo, detalle, opciones } = config;
+
+  const tarjeta = document.createElement('article');
+  tarjeta.className = 'product-tile';
+
+  // Sin opción elegida: globo de relleno
+  let contenedorImagen = crearContenedorImagen({ nombre: titulo, foto_url: null, stock: null }, ampliarImagen);
+
+  const cuerpo = document.createElement('div');
+  cuerpo.className = 'product-tile-body';
+
+  const nombreProducto = document.createElement('span');
+  nombreProducto.className = 'product-tile-name';
+  nombreProducto.textContent = titulo;
+  cuerpo.append(nombreProducto);
+
+  if (detalle) {
+    const detalleTexto = document.createElement('span');
+    detalleTexto.className = 'product-tile-detail';
+    detalleTexto.textContent = detalle;
+    cuerpo.append(detalleTexto);
+  }
+
+  // Menú desplegable. Si hay varias temáticas, las opciones salen agrupadas por temática.
+  const menu = document.createElement('select');
+  menu.className = 'product-tile-select';
+  menu.setAttribute('aria-label', `Elige una opción de ${titulo}`);
+
+  const opcionVacia = document.createElement('option');
+  opcionVacia.value = '';
+  opcionVacia.textContent = `Elige una opción de ${titulo}`;
+  menu.appendChild(opcionVacia);
+
+  const tematicas = Array.from(new Set(opciones.map((o) => o.tematica)));
+  tematicas.forEach((tematica) => {
+    const contenedorOpciones = tematicas.length > 1 ? document.createElement('optgroup') : menu;
+    if (tematicas.length > 1) contenedorOpciones.label = tematica;
+    opciones.filter((o) => o.tematica === tematica).forEach((opcion) => {
+      const elemento = document.createElement('option');
+      elemento.value = opcion.id;
+      const agotada = opcion.stock !== null && opcion.stock <= 0;
+      elemento.textContent = agotada ? `${opcion.nombre} (agotado)` : opcion.nombre;
+      contenedorOpciones.appendChild(elemento);
+    });
+    if (tematicas.length > 1) menu.appendChild(contenedorOpciones);
+  });
+    cuerpo.append(menu);
+
+    // Zona de los botones de cantidad: cambia según la opción elegida
+    const zonaControl = document.createElement('div');
+    zonaControl.className = 'product-tile-control';
+
+    function pintarBotonDeshabilitado() {
+      const boton = document.createElement('button');
+      boton.type = 'button';
+      boton.className = 'product-tile-cta';
+      boton.disabled = true;
+      boton.textContent = 'Elige una opción';
+      zonaControl.replaceChildren(boton);
+    }
+    pintarBotonDeshabilitado();
+    cuerpo.append(zonaControl);
+
+    menu.addEventListener('change', () => {
+      const opcion = opciones.find((o) => o.id === menu.value);
+
+      // Foto e insignia de la opción elegida (o el globo de relleno si se quita la elección)
+      const nuevaImagen = opcion
+      ? crearContenedorImagen(opcion, ampliarImagen)
+      : crearContenedorImagen({ nombre: titulo, foto_url: null, stock: null }, ampliarImagen);
+      tarjeta.replaceChild(nuevaImagen, contenedorImagen);
+      contenedorImagen = nuevaImagen;
+
+      const agotado = Boolean(opcion) && opcion.stock !== null && opcion.stock <= 0;
+      tarjeta.classList.toggle('product-tile-agotado', agotado);
+      nombreProducto.textContent = opcion ? opcion.nombreCotizacion : titulo;
+
+      if (opcion) {
+        zonaControl.replaceChildren(crearControlCantidad(opcion.id, opcion.nombreCotizacion));
+      } else {
+        pintarBotonDeshabilitado();
+      }
+    });
+
+    tarjeta.append(contenedorImagen, cuerpo);
+    return tarjeta;
 }

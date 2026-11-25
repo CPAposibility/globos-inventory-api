@@ -66,7 +66,7 @@ const controller = {
 
   /**
    * POST /api/v1/producto   (solo admin, lo valida apiGuard)
-   * Body: { clave | id_seccion, id_grupo?, nombre, piezas_por_paquete? }
+   * Body: { clave | id_seccion, id_grupo? (temática), nombre, piezas_por_paquete? }
    * Crea un producto nuevo. El código interno se genera solo.
    * Los empleados NO pueden crear productos (igual que con los globos).
    */
@@ -83,12 +83,13 @@ const controller = {
         : await Seccion.findOne({ where: { clave } });
       if (!seccion) return res.status(400).json({ message: "La sección indicada no existe" });
 
-      // Si se indica un grupo, debe pertenecer a la MISMA sección.
+      // La temática (grupo) es opcional y GLOBAL: cualquier producto, de la
+      // sección que sea, puede llevar "Personajes", "Eventos", etc.
       let grupoFinal = null;
       if (id_grupo) {
         const grupo = await Grupo.findByPk(id_grupo);
-        if (!grupo || grupo.id_seccion !== seccion.id_seccion) {
-          return res.status(400).json({ message: "El grupo no existe o no pertenece a esta sección" });
+        if (!grupo) {
+          return res.status(400).json({ message: "La temática indicada no existe" });
         }
         grupoFinal = grupo.id_grupo;
       }
@@ -128,7 +129,7 @@ const controller = {
   /**
    * PUT /api/v1/producto/:id   (solo admin)
    * Solo se aceptan estos campos (lista blanca); cualquier otro se ignora.
-   * Sirve para renombrar, mover de grupo, desactivar o quitar la foto (foto_url: null).
+   * Sirve para renombrar, cambiar de temática, desactivar o quitar la foto (foto_url: null).
    */
   update: async (req, res, next) => {
     try {
@@ -139,6 +140,11 @@ const controller = {
       const cambios = {};
       for (const campo of CAMPOS_EDITABLES) {
         if (campo in req.body) cambios[campo] = req.body[campo];
+      }
+
+      // Si se cambia la temática (id_grupo), debe existir; null la quita.
+      if (cambios.id_grupo && !(await Grupo.findByPk(cambios.id_grupo))) {
+        return res.status(400).json({ message: "La temática indicada no existe" });
       }
       await item.update(cambios);
       res.json(item);
