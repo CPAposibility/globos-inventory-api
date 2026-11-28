@@ -55,7 +55,7 @@
       -->
       <nav class="nav" aria-label="Navegación principal">
         <a href="#catalogo">Catálogo</a>
-        <a href="#tematicas">Temáticas</a>
+        <a href="#catalogo" data-categoria="tematica">Temáticas</a>
         <a href="#promociones">Promociones</a>
         <a href="#contacto">Contacto</a>
       </nav>
@@ -182,15 +182,15 @@
     <section class="categories" id="catalogo">
       <div class="section-head">
         <h3>Explora por categoría</h3>
-        <a href="#">Ver todo</a>
+        <a href="#catalogo" id="ver-todo">Ver todo</a>
       </div>
 
       <div class="category-row" aria-label="Categorías de productos">
-        <a class="chip" href="#contacto">Temática</a>
-        <a class="chip" href="#contacto">Clásicos</a>
-        <a class="chip" href="#contacto">Batucadas</a>
-        <a class="chip" href="#contacto">Con Luz</a>
-        <a class="chip" href="#contacto">Temporada</a>
+        <button type="button" class="chip" data-categoria="tematica" aria-pressed="false">Temática</button>
+        <button type="button" class="chip" data-categoria="clasicos" aria-pressed="false">Clásicos</button>
+        <button type="button" class="chip" data-categoria="batucadas" aria-pressed="false">Batucadas</button>
+        <button type="button" class="chip" data-categoria="luz" aria-pressed="false">Con Luz</button>
+        <button type="button" class="chip" data-categoria="temporada" aria-pressed="false">Temporada</button>
       </div>
       <div class="category-row subcategory-row" id="subcategorias" aria-label="Temáticas" hidden></div>
 
